@@ -276,6 +276,9 @@ async function renderSettings() {
       <div class="card"><h2>Temporary upload store</h2><p class="small muted">Instagram can only take a video from a link. The app puts it at a private random link in a Vercel Blob store made only for this, and deletes it right after.</p>
         ${c.blob.connected ? '<p class="ok">Connected</p><button class="btn danger" id="discBlob">Disconnect</button>' : '<input type="password" id="blobToken" placeholder="vercel_blob_rw_..."><div class="row" style="margin-top:10px"><button class="btn gold" id="connBlob">Connect</button></div>'}
       </div>
+      <div class="card"><h2>Waitlist numbers</h2><p class="small muted">Daily sign-up counts per source from aplyxa.com. Counts only, never names or emails.</p>
+        ${c.waitlist.connected ? `<p class="ok">Connected${c.waitlist.total != null ? ': ' + fmtNum(c.waitlist.total) + ' on the waitlist' : ''}</p><button class="btn danger" id="discWl">Disconnect</button>` : '<input type="password" id="wlToken" placeholder="64-character waitlist key"><div class="row" style="margin-top:10px"><button class="btn gold" id="connWl">Connect</button></div>'}
+      </div>
       <div class="card"><h2>Posting switch</h2>
         <p>${state.settings.postingEnabled ? '<b class="ok">Posting is on.</b> Approved posts can go out.' : '<b>Posting is off.</b> Nothing can go out, even approved posts.'}</p>
         ${state.settings.postingEnabled ? '<button class="btn danger" id="postOff">Switch posting off</button>' : '<p class="small muted">To switch it on, type TURN POSTING ON.</p><input type="text" id="postConfirm" placeholder="TURN POSTING ON"><div class="row" style="margin-top:10px"><button class="btn" id="postOn">Switch posting on</button></div>'}
@@ -289,6 +292,8 @@ async function renderSettings() {
   b('connTt', async () => { const r = await api('POST', '/api/connect/tiktok/start', { clientKey: $('#ttKey').value, clientSecret: $('#ttSecret').value }); if (r.url && !window.pcOpenExternal) window.open(r.url, '_blank'); toast('Finish signing in on TikTok\'s page, then come back.'); });
   b('discIg', async () => { if (confirm('Disconnect Instagram?')) { await api('POST', '/api/disconnect/instagram'); render(); } });
   b('discTt', async () => { if (confirm('Disconnect TikTok?')) { await api('POST', '/api/disconnect/tiktok'); render(); } });
+  b('connWl', async () => { await api('POST', '/api/connect/waitlist', { token: $('#wlToken').value }); toast('Waitlist connected'); render(); });
+  b('discWl', async () => { await api('POST', '/api/disconnect/waitlist'); render(); });
   b('discBlob', async () => { await api('POST', '/api/disconnect/blob'); render(); });
   b('postOn', async () => { await api('POST', '/api/settings/posting', { enabled: true, confirm: $('#postConfirm').value.trim() }); render(); });
   b('postOff', async () => { await api('POST', '/api/settings/posting', { enabled: false }); render(); });

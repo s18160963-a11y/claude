@@ -145,3 +145,15 @@ test('metrics: Instagram skips unsupported metrics, typed-in numbers merge', asy
   assert.equal(l.values.reposts, 3); assert.equal(l.from.reposts, 'typed-in');
   assert.equal(l.values.views, 7, 'official number wins');
 });
+
+test('waitlist: reads daily counts per source', async () => {
+  const { refreshWaitlist } = await import('../lib/waitlist.js');
+  const { store, secrets } = await setup();
+  await secrets.set(SECRET.waitlistToken, 'a'.repeat(64));
+  let auth;
+  const r = await refreshWaitlist({ store, secrets, now: new Date('2026-11-28T12:00:00Z'), fetchImpl: async (url, o) => { auth = o.headers.Authorization; assert.equal(new URL(url).searchParams.get('since'), '2026-09-29'); return json(200, { days: [{ day: '2026-11-27', source: 'tiktok', count: 3 }, { day: '2026-11-28', source: 'instagram', count: 2 }], total: 41 }); } });
+  assert.equal(auth, 'Bearer ' + 'a'.repeat(64));
+  assert.equal(r.days, 2);
+  const { weeklySummary } = await import('../lib/metrics.js');
+  assert.deepEqual(weeklySummary(store, new Date('2026-11-28T12:00:00Z').getTime()).signups, { tiktok: 3, instagram: 2 });
+});

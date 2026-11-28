@@ -16,6 +16,7 @@ import { Instagram } from '../lib/instagram.js';
 import { pkce, authUrl, exchangeCode, TikTok } from '../lib/tiktok.js';
 import { keepInstagramFresh, freshTikTokToken, saveTikTokTokens } from '../lib/accounts.js';
 import { refreshMetrics, latestFor, weeklySummary, addManualNumbers } from '../lib/metrics.js';
+import { refreshWaitlist } from '../lib/waitlist.js';
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const VIDEO = new Set(['.mp4', '.mov', '.m4v']);
@@ -140,6 +141,7 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
     await scanWatch().catch(() => {});
     await refreshMetrics({ store, secrets }).catch((e) => store.log('metrics-error', { error: e.message }));
     await keepInstagramFresh({ store, secrets }).catch((e) => store.log('instagram-refresh-error', { error: e.message }));
+    await refreshWaitlist({ store, secrets }).catch((e) => store.log('waitlist-error', { error: e.message }));
   }
 
   // ---------- connections ----------
@@ -150,6 +152,7 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
       instagram: ig ? { connected: true, username: s.instagram.username, userId: s.instagram.userId, accountType: s.instagram.accountType, tokenExpiresAt: s.instagram.tokenExpiresAt } : { connected: false },
       tiktok: tt ? { connected: true, username: s.tiktok.username, scope: s.tiktok.scope, refreshExpiresAt: s.tiktok.refreshExpiresAt } : { connected: false, clientKey: s.tiktok.clientKey || null },
       blob: { connected: !!blob },
+      waitlist: { connected: !!(await secrets.get(SECRET.waitlistToken)), total: s.waitlist?.total ?? null, checkedAt: s.waitlist?.checkedAt || null },
       redirectUri,
     };
   }
@@ -242,6 +245,14 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
     if (!token.startsWith('vercel_blob_rw_')) throw httpErr(400, 'That does not look like a Vercel Blob read-write token (it starts with vercel_blob_rw_).');
     await secrets.set(SECRET.blobToken, token); store.log('blob-connected'); return connectionState();
   });
+  on('POST', '/api/connect/waitlist', async (b) => {
+    const token = String(b.token || '').trim();
+    if (!/^[a-f0-9]{64}$/i.test(token)) throw httpErr(400, 'That does not look like the 64-character waitlist key.');
+    await secrets.set(SECRET.waitlistToken, token);
+    try { await refreshWaitlist({ store, secrets }); }
+    catch (e) { await secrets.delete(SECRET.waitlistToken); throw httpErr(400, 'aplyxa.com did not accept the key: ' + e.message); }
+    store.log('waitlist-connected'); return connectionState();
+  });
   on('POST', '/api/connect/tiktok/start', async (b) => {
     const clientKey = String(b.clientKey || store.settings.tiktok.clientKey || '').trim();
     if (!clientKey) throw httpErr(400, 'Enter the TikTok client key.');
@@ -258,6 +269,7 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
     if (p.which === 'instagram') { await secrets.delete(SECRET.igToken); store.setSettings({ instagram: { userId: null, username: null, tokenExpiresAt: null } }); }
     else if (p.which === 'tiktok') { await secrets.delete(SECRET.ttAccess); await secrets.delete(SECRET.ttRefresh); store.setSettings({ tiktok: { openId: null, username: null } }); }
     else if (p.which === 'blob') await secrets.delete(SECRET.blobToken);
+    else if (p.which === 'waitlist') await secrets.delete(SECRET.waitlistToken);
     else throw httpErr(400, 'Unknown');
     store.log('disconnected', { which: p.which });
     return connectionState();
