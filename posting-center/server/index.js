@@ -13,7 +13,7 @@ const social = process.env.APLYXA_SOCIAL || join(homedir(), 'Claude', 'aplyxa-so
 const app = createApp({
   dataDir: process.env.PC_DATA || join(here, '..', 'data'),
   secrets: defaultSecrets(),
-  port: Number(process.env.PC_PORT || 8765),
+  port: Number(process.env.PC_PORT || 47615),
   watchDirs: [join(social, '2 Videos to post'), join(social, 'higgsfield')].filter(existsSync),
   key: process.env.PC_KEY || undefined,
 });

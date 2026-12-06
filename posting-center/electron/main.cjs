@@ -7,7 +7,7 @@ const fs = require('node:fs');
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win = null;
-const PORT = 8765;
+const PORT = 47615;
 
 async function start() {
   const { createApp } = await import(path.join(__dirname, '..', 'server', 'app.js'));
@@ -24,7 +24,7 @@ async function start() {
   });
   try { await server.listen(); }
   catch (e) {
-    dialog.showErrorBox('Aplyxa Posting Center', `Could not start on port ${PORT}. Is the app already open?\n\n${e.message}`);
+    dialog.showErrorBox('Aplyxa Posting Center', e.code === 'EADDRINUSE' ? `Another program on this Mac is using port ${PORT}, so the Posting Center cannot start. If the Posting Center is already open, use that window. Otherwise send Claude a screenshot of this message.` : `Could not start.\n\n${e.message}`);
     app.quit(); return;
   }
 

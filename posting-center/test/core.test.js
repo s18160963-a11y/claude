@@ -91,7 +91,7 @@ test('tiktok pkce uses hex sha256 and auth url has the right fields', () => {
   const { verifier, challenge } = pkce();
   assert.ok(verifier.length >= 43 && verifier.length <= 128);
   assert.equal(challenge, createHash('sha256').update(verifier).digest('hex'));
-  const u = new URL(authUrl({ clientKey: 'k', redirectUri: 'http://127.0.0.1:8765/tiktok/callback', state: 's', challenge }));
+  const u = new URL(authUrl({ clientKey: 'k', redirectUri: 'http://127.0.0.1:47615/tiktok/callback', state: 's', challenge }));
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(u.searchParams.get('scope'), 'user.info.basic,user.info.stats,video.upload,video.list');
 });

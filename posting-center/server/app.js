@@ -24,7 +24,7 @@ const AUDIO = new Set(['.mp3', '.wav', '.m4a', '.aac', '.aif', '.aiff']);
 const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.woff2': 'font/woff2' };
 
-export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openExternal = null, key = randomBytes(24).toString('hex') }) {
+export function createApp({ dataDir, secrets, port = 47615, watchDirs = [], openExternal = null, key = randomBytes(24).toString('hex') }) {
   const store = new Store(dataDir);
   const thumbs = join(dataDir, 'thumbs'); mkdirSync(thumbs, { recursive: true });
   const inbox = join(dataDir, 'inbox'); mkdirSync(inbox, { recursive: true });
@@ -357,7 +357,9 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
   let timers = [];
   return {
     store, key, port, importFile, scanWatch, tick, slowTick,
-    listen: () => new Promise((r) => server.listen(port, '127.0.0.1', () => {
+    // Rejects (instead of crashing the app) if another program already uses the port.
+    listen: () => new Promise((r, reject) => server.once('error', reject).listen(port, '127.0.0.1', () => {
+      server.off('error', reject);
       timers = [setInterval(() => tick().catch(() => {}), 60 * 1000), setInterval(() => slowTick().catch(() => {}), 10 * 60 * 1000)];
       scanWatch().catch(() => {}).then(() => slowTick().catch(() => {}));
       r();

@@ -41,7 +41,7 @@ Kobe describes an edit. You make it with code, never by clicking an editor:
   added by Kobe in TikTok when finishing the draft.
 
 ## Layout
-- `server/app.js`: local server (127.0.0.1:8765, key-protected) and background jobs.
+- `server/app.js`: local server (127.0.0.1:47615, key-protected) and background jobs.
 - `lib/`: store, Keychain secrets, rules, media, approval, sender, Instagram,
   TikTok, metrics, temporary Vercel Blob links.
 - `ui/`: the window (plain HTML, CSS, JS).

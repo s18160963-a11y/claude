@@ -14,7 +14,7 @@ const EMPTY = () => ({
   settings: {
     postingEnabled: false, // master switch. Nothing can be sent while this is off.
     instagram: { apiVersion: 'v25.0', userId: null, username: null },
-    tiktok: { clientKey: null, redirectPort: 8765, openId: null, username: null },
+    tiktok: { clientKey: null, redirectPort: 47615, openId: null, username: null },
     blob: { storeName: null },
     waitlist: { source: null },
   },
