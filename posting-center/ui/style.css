@@ -107,3 +107,7 @@ td.num { font-variant-numeric: tabular-nums; }
 #toast.show { opacity: 1; }
 #toast.err { border-color: var(--red); color: #f3c0b6; }
 @media (max-width: 1000px) { .editor { grid-template-columns: 1fr; } .week { grid-template-columns: repeat(2, 1fr); } }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--dim); margin-bottom: 8px; }
+.legend i, .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tick { fill: #9c9c9c; font: 11px var(--mono); }
+.tip { position: absolute; width: 180px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; font-size: 13px; pointer-events: none; box-shadow: 0 10px 30px rgba(0,0,0,.5); }

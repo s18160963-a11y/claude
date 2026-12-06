@@ -44,7 +44,7 @@ async function render() {
   try {
     await loadState();
     if (editing) return renderEditor(editing);
-    ({ queue: renderQueue, library: renderLibrary, results: renderResults, settings: renderSettings })[view]();
+    ({ queue: renderQueue, library: renderLibrary, results: renderResults, waitlist: renderWaitlist, settings: renderSettings })[view]();
   } catch (e) {
     $('#view').innerHTML = `<div class="card"><h2>Cannot reach the app</h2><p class="muted">${esc(e.message)}</p></div>`;
   }
@@ -297,6 +297,129 @@ async function renderSettings() {
   b('discBlob', async () => { await api('POST', '/api/disconnect/blob'); render(); });
   b('postOn', async () => { await api('POST', '/api/settings/posting', { enabled: true, confirm: $('#postConfirm').value.trim() }); render(); });
   b('postOff', async () => { await api('POST', '/api/settings/posting', { enabled: false }); render(); });
+}
+
+// ---------------- Waitlist ----------------
+// Sources keep the same color everywhere, whatever is on screen (colors follow
+// the source, never its rank). Checked for color blindness and contrast on the
+// app's dark panel. "No link" is gray on purpose: it means no source.
+const SOURCES = [
+  { key: 'tiktok', label: 'TikTok', color: '#338ced' },
+  { key: 'instagram', label: 'Instagram', color: '#e76624' },
+  { key: 'youtube', label: 'YouTube', color: '#00a888' },
+  { key: 'other', label: 'Other link', color: '#d28e05' },
+  { key: 'none', label: 'No link', color: '#8a8a90' },
+];
+const srcOf = (s) => (['tiktok', 'instagram', 'youtube', 'other'].includes(s) ? s : 'none');
+const utcDay = (d) => d.toISOString().slice(0, 10);
+let wlRange = 30;
+
+async function renderWaitlist() {
+  const w = await api('GET', '/api/waitlist');
+  const BIO = ['tiktok', 'instagram'].map((k) => ({ k, url: `aplyxa.com/?from=${k}` }));
+  const head = `<div class="row"><div><h1>Waitlist</h1><p class="sub">Sign-ups per day, by where people came from. Counts only, straight from aplyxa.com. Days are in UTC, the way the site counts them.</p></div><div class="spacer"></div>${w.connected ? '<button class="btn" id="wlRefresh">Check now</button>' : ''}</div>`;
+  const bio = `<div class="card" style="margin-top:24px"><span class="label">Bio links</span><p class="small muted" style="margin-top:0">Put each one in that account's bio, so sign-ups are counted per platform. A link in a caption is not clickable on either app.</p>
+    ${BIO.map((b) => `<div class="row" style="margin-bottom:8px"><span class="chip gold" style="min-width:90px;text-align:center">${b.k === 'tiktok' ? 'TikTok' : 'Instagram'}</span><code style="flex:1">${b.url}</code><button class="btn small" data-copy="https://${b.url}">Copy</button></div>`).join('')}</div>`;
+
+  if (!w.connected) {
+    $('#view').innerHTML = `${head}
+      <div class="card" style="max-width:640px"><h2>Connect the waitlist</h2>
+        <p class="small muted">Paste the 64-character key you saved in Vercel as WAITLIST_STATS_TOKEN. Paste it here only, never in a chat. It is kept in this Mac's Keychain.</p>
+        <input type="password" id="wlKey" placeholder="64-character key" autocomplete="off" spellcheck="false">
+        <div class="row" style="margin-top:12px"><button class="btn gold" id="wlConnect">Connect</button><span class="faint small">The app checks the key with aplyxa.com before saving it.</span></div></div>${bio}`;
+    $('#wlConnect').onclick = guard(async () => {
+      const v = $('#wlKey').value.trim();
+      $('#wlKey').value = '';
+      await api('POST', '/api/connect/waitlist', { token: v });
+      toast('Waitlist connected'); renderWaitlist();
+    });
+    wireCopy(); return;
+  }
+
+  // Build the days on screen, newest last, with zero for quiet days.
+  const today = new Date();
+  const days = [...Array(wlRange)].map((_, i) => utcDay(new Date(today.getTime() - (wlRange - 1 - i) * 86400e3)));
+  const grid = Object.fromEntries(days.map((d) => [d, Object.fromEntries(SOURCES.map((s) => [s.key, 0]))]));
+  for (const r of w.days) if (grid[r.day]) grid[r.day][srcOf(r.source)] += r.count;
+  const dayTotal = (d) => SOURCES.reduce((a, s) => a + grid[d][s.key], 0);
+  const sumRange = (n, key) => days.slice(-n).reduce((a, d) => a + (key ? grid[d][key] : dayTotal(d)), 0);
+  const week = sumRange(Math.min(7, wlRange)), range = sumRange(wlRange);
+  const ranked = SOURCES.filter((s) => s.key !== 'none').map((s) => ({ ...s, n: sumRange(wlRange, s.key) })).sort((a, b) => b.n - a.n);
+  const top = ranked[0]?.n ? ranked[0] : null;
+
+  $('#view').innerHTML = `${head}
+    <div class="stats">
+      <div class="stat"><span class="label">On the waitlist</span><b>${fmtNum(w.total)}</b><span class="small muted">all time</span></div>
+      <div class="stat"><span class="label">Last 7 days</span><b>${fmtNum(week)}</b><span class="small muted">new sign-ups</span></div>
+      <div class="stat"><span class="label">Last ${wlRange} days</span><b>${fmtNum(range)}</b><span class="small muted">new sign-ups</span></div>
+      <div class="stat"><span class="label">Top source, ${wlRange} days</span><b style="font-size:24px">${top ? esc(top.label) : '–'}</b><span class="small muted">${top ? fmtNum(top.n) + ' sign-ups' : 'No link sign-ups yet'}</span></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Sign-ups per day</h2><div class="spacer"></div>
+        ${[14, 30, 60].map((n) => `<button class="chip ${wlRange === n ? 'gold' : ''}" data-range="${n}" style="cursor:pointer;background:none">${n} days</button>`).join('')}</div>
+      <div class="legend">${SOURCES.map((s) => `<span><i style="background:${s.color}"></i>${s.label}</span>`).join('')}</div>
+      <div id="wlChart" style="position:relative"></div>
+      <p class="faint small" style="margin:8px 0 0">Checked ${w.checkedAt ? esc(new Date(w.checkedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : 'not yet'}. The app checks every 10 minutes while it is open. "No link" is anyone who came without a ?from= link, including everyone from before the links existed.</p>
+    </div>
+    <h2 style="margin-top:24px">By source</h2>
+    <table><thead><tr><th>Source</th><th>Last 7 days</th><th>Last ${wlRange} days</th><th>Share of ${wlRange} days</th></tr></thead><tbody>
+      ${SOURCES.map((s) => { const n = sumRange(wlRange, s.key); return `<tr><td><i class="swatch" style="background:${s.color}"></i>${s.label}</td><td class="num">${fmtNum(sumRange(Math.min(7, wlRange), s.key))}</td><td class="num">${fmtNum(n)}</td><td class="num">${range ? Math.round((n / range) * 100) + '%' : '–'}</td></tr>`; }).join('')}
+      <tr><td><b>All</b></td><td class="num"><b>${fmtNum(week)}</b></td><td class="num"><b>${fmtNum(range)}</b></td><td></td></tr>
+    </tbody></table>${bio}`;
+
+  drawWaitlistChart($('#wlChart'), days, grid, dayTotal);
+  $('#wlRefresh').onclick = guard(async () => { await api('POST', '/api/waitlist/refresh'); toast('Waitlist updated'); renderWaitlist(); });
+  document.querySelectorAll('[data-range]').forEach((b) => { b.onclick = () => { wlRange = Number(b.dataset.range); renderWaitlist(); }; });
+  wireCopy();
+}
+
+function wireCopy() {
+  document.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = guard(async () => { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied'); }); });
+}
+
+// Stacked bars, one per day. Thin bars, 2px gaps between segments, rounded
+// top, light grid, whole-number axis. Hover a day for its breakdown.
+function drawWaitlistChart(el, days, grid, dayTotal) {
+  const W = Math.max(600, el.clientWidth || 900), H = 260, L = 36, R = 8, T = 10, B = 26;
+  const max = Math.max(1, ...days.map(dayTotal));
+  const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : Math.ceil(max / 5 / 10) * 10;
+  const top = Math.ceil(max / step) * step;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const slot = (W - L - R) / days.length, bw = Math.max(3, Math.min(22, slot * 0.62));
+  let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Waitlist sign-ups per day by source">`;
+  for (let v = 0; v <= top; v += step) svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#474747' : '#26262a'}" stroke-width="1"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" class="tick">${v}</text>`;
+  const every = Math.ceil(days.length / 8);
+  days.forEach((d, i) => {
+    const x = L + slot * i + (slot - bw) / 2;
+    let acc = 0;
+    const segs = SOURCES.filter((s) => grid[d][s.key] > 0);
+    segs.forEach((s, k) => {
+      const v = grid[d][s.key];
+      const y0 = y(acc), y1 = y(acc + v); acc += v;
+      const gap = k < segs.length - 1 ? 2 : 0; // surface gap between stacked pieces
+      const h = Math.max(1, y0 - y1 - gap);
+      const isTop = k === segs.length - 1, r = Math.min(4, bw / 2, h);
+      svg += isTop
+        ? `<path d="M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y0} Z" fill="${s.color}"/>`
+        : `<rect x="${x}" y="${y1 + gap}" width="${bw}" height="${h}" fill="${s.color}"/>`;
+    });
+    if (i % every === 0 || i === days.length - 1) svg += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle" class="tick">${new Date(d + 'T00:00:00Z').toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' })}</text>`;
+    svg += `<rect x="${L + slot * i}" y="${T}" width="${slot}" height="${H - T - B}" fill="transparent" data-day="${d}"/>`;
+  });
+  svg += '</svg><div class="tip" hidden></div>';
+  el.innerHTML = svg;
+  const tip = el.querySelector('.tip');
+  el.querySelectorAll('[data-day]').forEach((h) => {
+    h.onmouseenter = () => {
+      const d = h.dataset.day; const t = dayTotal(d);
+      tip.innerHTML = `<b>${new Date(d + 'T00:00:00Z').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</b><div>${t} sign-up${t === 1 ? '' : 's'}</div>${SOURCES.filter((s) => grid[d][s.key]).map((s) => `<div><i class="swatch" style="background:${s.color}"></i>${s.label}: ${grid[d][s.key]}</div>`).join('')}`;
+      tip.hidden = false;
+      const bx = Number(h.getAttribute('x')) + Number(h.getAttribute('width')) / 2;
+      tip.style.left = Math.min(Math.max(0, bx - 90), W - 190) + 'px'; tip.style.top = '0px';
+      h.setAttribute('fill', 'rgba(255,255,255,0.04)');
+    };
+    h.onmouseleave = () => { tip.hidden = true; h.setAttribute('fill', 'transparent'); };
+  });
 }
 
 render();

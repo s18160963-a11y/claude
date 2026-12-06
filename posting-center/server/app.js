@@ -208,6 +208,13 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
     return postView(store.update('posts', p.id, { remote: { ...post.remote, videoId: String(b.videoId), shareUrl: b.shareUrl || null }, status: 'posted-on-tiktok', sentAt: post.sentAt || new Date().toISOString() }));
   });
 
+  on('GET', '/api/waitlist', async () => ({
+    connected: !!(await secrets.get(SECRET.waitlistToken)),
+    total: store.settings.waitlist?.total ?? null,
+    checkedAt: store.settings.waitlist?.checkedAt || null,
+    days: store.list('waitlist'),
+  }));
+  on('POST', '/api/waitlist/refresh', async () => refreshWaitlist({ store, secrets }));
   on('GET', '/api/results', () => ({ posts: store.list('posts').filter((p) => p.sentAt).map(postView), week: weeklySummary(store), tiktokVideos: store.settings.tiktok.lastVideos || [] }));
   on('POST', '/api/metrics/refresh', async () => refreshMetrics({ store, secrets, force: true }));
   on('GET', '/api/log', () => store.list('log').slice(-200).reverse());
@@ -248,9 +255,14 @@ export function createApp({ dataDir, secrets, port = 8765, watchDirs = [], openE
   on('POST', '/api/connect/waitlist', async (b) => {
     const token = String(b.token || '').trim();
     if (!/^[a-f0-9]{64}$/i.test(token)) throw httpErr(400, 'That does not look like the 64-character waitlist key.');
+    // Try the new key first. If aplyxa.com refuses it, put back whatever key was saved before.
+    const previous = await secrets.get(SECRET.waitlistToken);
     await secrets.set(SECRET.waitlistToken, token);
     try { await refreshWaitlist({ store, secrets }); }
-    catch (e) { await secrets.delete(SECRET.waitlistToken); throw httpErr(400, 'aplyxa.com did not accept the key: ' + e.message); }
+    catch (e) {
+      if (previous) await secrets.set(SECRET.waitlistToken, previous); else await secrets.delete(SECRET.waitlistToken);
+      throw httpErr(400, 'aplyxa.com did not accept the key: ' + e.message);
+    }
     store.log('waitlist-connected'); return connectionState();
   });
   on('POST', '/api/connect/tiktok/start', async (b) => {
