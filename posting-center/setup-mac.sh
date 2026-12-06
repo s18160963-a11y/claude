@@ -13,6 +13,8 @@ echo "   node $(node -v), ffmpeg ok"
 
 echo "2. Installing the app's parts"
 npm install --no-fund --no-audit
+# Newer npm can skip Electron's own download step; run it if the app shell is missing.
+[ -d node_modules/electron/dist ] || node node_modules/electron/install.js
 
 echo "3. Fonts for the window (Aplyxa's own font files)"
 mkdir -p ui/fonts
